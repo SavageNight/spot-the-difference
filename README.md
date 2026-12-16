@@ -19,25 +19,14 @@ City Night and Deep Space — on Easy, Normal or Hard.
 Requires Node.js 22.18+ (standard library only, no dependencies):
 
 ```sh
-node main.ts
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-This deterministically regenerates:
-
-- `game/index.html` — the complete game (scene engine + UI + WebAudio SFX)
-- `screenshots/*.png` — four rendered gameplay screenshots
-- `dossier.json` — game metadata
-
-Running it twice produces byte-identical output. Scenes are generated from
-seeded vector shapes by an engine shared between the browser game and the
-Node screenshot rasterizer, so screenshots show the real in-game art.
-
-## Vendor kit
-
-> **TODO before submission:** copy `vendor/makefun-game.ts` from the official
-> make.fun bounty kit into `vendor/` unchanged. It is intentionally **not**
-> included or faked here — the placeholder directory is empty until the
-> official file is added.
+This copies `game/` and `screenshots/` to the output directory and writes
+`dossier.json` there with `buildDossier` from `vendor/makefun-game.ts`
+(the official make.fun kit file, included unchanged). The game itself is
+`game/index.html`: a single static file whose seeded scene engine draws all
+four themes procedurally on Canvas, with no external assets.
 
 ## License
 
