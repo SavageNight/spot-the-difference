@@ -1,5 +1,7 @@
 # Spot the Difference
 
+![make.fun bounty](https://make.fun/badge/best-spot-the-difference-game-20261216-0400.svg)
+
 A dual-panel spot-the-difference game built for the make.fun
 "Make the best spot the difference game" bounty.
 
