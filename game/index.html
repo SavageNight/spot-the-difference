@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spot the Difference</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; background: #10142b; color: #eef2ff;
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 14px 12px 26px; }
+  header { width: 100%; max-width: 1240px; display: flex; flex-wrap: wrap; gap: 10px 22px;
+           align-items: center; justify-content: space-between; }
+  h1 { font-size: clamp(20px, 3.4vw, 32px); letter-spacing: .5px; }
+  h1 .accent { color: #2ec4b6; }
+  #levelLabel { color: #9fb4d8; font-size: 14px; margin-top: 2px; }
+  .stats { display: flex; gap: 20px; align-items: center; font-size: 15px; }
+  .stats b { font-size: 21px; }
+  #score { color: #ffd94d; }
+  #time.danger { color: #ff6b6b; animation: blink .5s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  #combo { color: #ff9f43; font-weight: 700; min-width: 86px; }
+  #lives { color: #ff4d6d; letter-spacing: 2px; }
+  #lives .lost { color: #39406e; }
+  #barWrap { width: 100%; max-width: 1240px; height: 10px; background: #232a52; border-radius: 6px;
+             margin: 12px 0 14px; overflow: hidden; }
+  #timeBar { height: 100%; background: #2ec4b6; border-radius: 6px; transition: width .2s linear; }
+  #timeBar.danger { background: #ff6b6b; }
+  #stage { position: relative; width: 100%; max-width: 1240px; display: flex; gap: 16px; }
+  .panel { flex: 1 1 0; min-width: 0; }
+  .panel canvas { width: 100%; height: auto; display: block; border-radius: 14px; cursor: pointer;
+                  border: 5px solid #2a3363; background: #171d3d; touch-action: manipulation;
+                  -webkit-tap-highlight-color: transparent; }
+  .panel canvas:active { border-color: #2ec4b6; }
+  #fx { position: absolute; inset: 0; pointer-events: none; }
+  .float { position: absolute; transform: translate(-50%, -100%); font-weight: 800; font-size: 22px;
+           color: #2ee66b; text-shadow: 0 2px 6px rgba(0,0,0,.55); pointer-events: none;
+           animation: floatUp .95s ease-out forwards; z-index: 5; }
+  @keyframes floatUp { to { transform: translate(-50%, -240%); opacity: 0; } }
+  footer { width: 100%; max-width: 1240px; display: flex; flex-wrap: wrap; gap: 12px 22px;
+           align-items: center; justify-content: space-between; margin-top: 16px; }
+  #dots { display: inline-flex; gap: 7px; margin-left: 12px; vertical-align: middle; }
+  .dot { width: 15px; height: 15px; border-radius: 50%; background: #39406e; display: inline-block;
+         transition: background .25s, transform .25s; }
+  .dot.on { background: #2ee66b; transform: scale(1.18); }
+  .btns { display: flex; gap: 9px; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 700; border: 2px solid #39406e; background: #1b2148; color: #eef2ff;
+           padding: 9px 17px; border-radius: 999px; cursor: pointer; transition: all .15s; }
+  button:hover:not(:disabled) { border-color: #2ec4b6; transform: translateY(-1px); }
+  button:disabled { opacity: .42; cursor: default; }
+  button.sel { background: #2ec4b6; border-color: #2ec4b6; color: #0b2b27; }
+  #hintBtn { border-color: #ffd94d; color: #ffd94d; }
+  #hintBtn:hover:not(:disabled) { background: #ffd94d; color: #3a2c00; }
+  .howto { color: #7286ad; font-size: 13.5px; margin-top: 13px; text-align: center; max-width: 900px; line-height: 1.55; }
+  #overlay { position: fixed; inset: 0; background: rgba(8,10,26,.72); display: flex;
+             align-items: center; justify-content: center; z-index: 20; padding: 18px; }
+  #overlay.hidden { display: none; }
+  .card { background: #1b2148; border: 2px solid #39406e; border-radius: 20px; padding: 34px 42px;
+          text-align: center; box-shadow: 0 24px 70px rgba(0,0,0,.55); animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform: scale(.8); opacity: 0; } }
+  .card h2 { font-size: 30px; margin-bottom: 12px; }
+  .card p { color: #b9c7e8; line-height: 1.7; margin-bottom: 22px; }
+  .card button { background: #2ec4b6; border-color: #2ec4b6; color: #0b2b27; font-size: 17px; padding: 12px 30px; }
+  @media (max-width: 720px) {
+    #stage { flex-direction: column; }
+    .stats { gap: 13px; font-size: 13.5px; }
+    #combo { min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🔍 Spot the <span class="accent">Difference</span></h1>
+    <div id="levelLabel">Level 1</div>
+  </div>
+  <div class="stats">
+    <span id="combo"></span>
+    <span>❤️ <span id="lives"></span></span>
+    <span>⏱ <b id="time">2:00</b></span>
+    <span>⭐ <b id="score">0</b></span>
+  </div>
+</header>
+<div id="barWrap"><div id="timeBar"></div></div>
+<main id="stage">
+  <div class="panel"><canvas id="cvL" width="800" height="600"></canvas></div>
+  <div class="panel"><canvas id="cvR" width="800" height="600"></canvas></div>
+  <canvas id="fx"></canvas>
+</main>
+<footer>
+  <div><span id="foundLabel">Found 0/0</span><span id="dots"></span></div>
+  <div class="btns">
+    <button id="hintBtn">💡 Hint</button>
+    <button data-diff="easy">Easy</button>
+    <button data-diff="normal" class="sel">Normal</button>
+    <button data-diff="hard">Hard</button>
+  </div>
+</footer>
+<p class="howto">Two pictures, a handful of sneaky changes. Tap a difference on <b>either</b> picture to ring it.
+Chain finds without missing to build your combo multiplier — but wrong taps cost a heart and 30 points.
+Hints pulse on a remaining difference for 150 points. Clear all 12 levels across the seaside, forest, city night and deep space!</p>
+<div id="overlay" class="hidden">
+  <div class="card">
+    <h2 id="ovTitle"></h2>
+    <p id="ovText"></p>
+    <button id="ovBtn">Next</button>
+  </div>
+</div>
+<script>
+"use strict";
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
+function rr(rng, lo, hi) { return lo + rng() * (hi - lo); }
+function ri(rng, lo, hi) { return Math.floor(rr(rng, lo, hi + 1)); }
+function rect(x, y, w, h, c, o) { return Object.assign({ t: "rect", x, y, w, h, c }, o || {}); }
+function circ(x, y, r, c, o) { return Object.assign({ t: "circ", x, y, r, c }, o || {}); }
+function ell(x, y, rx, ry, c, o) { return Object.assign({ t: "ell", x, y, rx, ry, c }, o || {}); }
+function poly(pts, c, o) { return Object.assign({ t: "poly", pts, c }, o || {}); }
+function line(x1, y1, x2, y2, c, lw, o) { return Object.assign({ t: "line", x1, y1, x2, y2, c, lw: lw || 4 }, o || {}); }
+function tri(x, y, w, h, c, o) { return poly([[x, y + h], [x + w / 2, y], [x + w, y + h]], c, o); }
+function skyBands(top, mid, bot, horizon) {
+  const s = [];
+  const cols = [top, mid, bot];
+  for (let i = 0; i < 3; i++) s.push(rect(0, (horizon / 3) * i, 800, horizon / 3 + 2, cols[i]));
+  return s;
+}
+function cloud(rng, x, y, scale, c) {
+  const s = [];
+  const n = ri(rng, 3, 5);
+  for (let i = 0; i < n; i++)
+    s.push(ell(x + i * 34 * scale + rr(rng, -6, 6), y + rr(rng, -8, 8), rr(rng, 30, 48) * scale, rr(rng, 16, 24) * scale, c, { a: 0.92 }));
+  return s;
+}
+function tree(rng, x, y, s, trunk, leaf, leaf2) {
+  const out = [rect(x - 5 * s, y - 46 * s, 10 * s, 46 * s, trunk)];
+  out.push(circ(x, y - 78 * s, 34 * s, leaf));
+  out.push(circ(x - 26 * s, y - 56 * s, 24 * s, leaf2));
+  out.push(circ(x + 26 * s, y - 56 * s, 24 * s, leaf));
+  for (let i = 0; i < 4; i++)
+    out.push(circ(x + rr(rng, -30, 30) * s, y - rr(rng, 48, 96) * s, 4.5 * s, "#e8452c", { diff: true, kind: "fruit" }));
+  return out;
+}
+function pine(rng, x, y, s, c1, c2) {
+  return [
+    rect(x - 4 * s, y - 26 * s, 8 * s, 26 * s, "#5b3a24"),
+    tri(x - 34 * s, y - 96 * s, 68 * s, 52 * s, c1),
+    tri(x - 27 * s, y - 128 * s, 54 * s, 48 * s, c2),
+    tri(x - 19 * s, y - 156 * s, 38 * s, 42 * s, c1),
+  ];
+}
+function star4(x, y, r, c, o) {
+  const pts = [];
+  for (let i = 0; i < 8; i++) {
+    const ang = (Math.PI / 4) * i - Math.PI / 2;
+    const rad = i % 2 === 0 ? r : r * 0.38;
+    pts.push([x + Math.cos(ang) * rad, y + Math.sin(ang) * rad]);
+  }
+  return poly(pts, c, o);
+}
+function sceneSeaside(rng) {
+  const s = skyBands("#7ec8f2", "#a8dcf7", "#d8f2fc", 330);
+  s.push(circ(672, 92, 46, "#ffd94d", { diff: true, kind: "sun" }));
+  s.push(circ(672, 92, 60, "#ffe98a", { a: 0.35 }));
+  for (let i = 0; i < 4; i++) s.push(...cloud(rng, rr(rng, 40, 560), rr(rng, 46, 150), rr(rng, 0.7, 1.15), "#ffffff"));
+  for (let i = 0; i < 5; i++) { // birds
+    const x = rr(rng, 80, 700), y = rr(rng, 60, 190), w = rr(rng, 13, 20);
+    s.push(line(x - w, y, x, y - 6, "#33506b", 3.4, { diff: true, kind: "bird" }));
+    s.push(line(x, y - 6, x + w, y, "#33506b", 3.4));
+  }
+  // sea
+  s.push(rect(0, 330, 800, 150, "#1d8fc4"));
+  s.push(rect(0, 330, 800, 26, "#37b6e0"));
+  for (let i = 0; i < 26; i++) {
+    const wx = rr(rng, 10, 700), wy = rr(rng, 345, 462);
+    s.push(line(wx, wy, wx + rr(rng, 30, 80), wy, "#bdeffb", 3, { a: 0.55 }));
+  }
+  // sailboat
+  const bx = rr(rng, 430, 540), by = 372;
+  s.push(poly([[bx - 52, by + 34], [bx + 58, by + 34], [bx + 36, by + 58], [bx - 30, by + 58]], "#c63d2e", { diff: true, kind: "boat" }));
+  s.push(rect(bx - 3, by - 66, 6, 100, "#6b4426"));
+  s.push(poly([[bx + 6, by - 62], [bx + 6, by + 28], [bx + 52, by + 28]], "#ffffff", { diff: true, kind: "sail" }));
+  s.push(poly([[bx - 6, by - 48], [bx - 6, by + 28], [bx - 40, by + 28]], "#ffd94d", { diff: true, kind: "sail" }));
+  s.push(poly([[bx, by - 66], [bx + 26, by - 58], [bx, by - 50]], "#e8452c", { diff: true, kind: "flag" }));
+  // lighthouse on rocks
+  s.push(poly([[40, 480], [96, 402], [196, 402], [238, 480]], "#7d8a96"));
+  s.push(poly([[70, 480], [120, 424], [200, 424], [228, 480]], "#95a5b1"));
+  const lx = 138;
+  for (let i = 0; i < 4; i++)
+    s.push(poly([[lx - 26 + i * 3, 404 - i * 44], [lx + 26 - i * 3, 404 - i * 44], [lx + 23 - i * 3, 360 - i * 44], [lx - 23 + i * 3, 360 - i * 44]],
+      i % 2 ? "#ffffff" : "#e8452c", i === 1 ? { diff: true, kind: "stripe" } : {}));
+  s.push(rect(lx - 16, 196, 32, 34, "#ffe98a", { diff: true, kind: "lamp" }));
+  s.push(tri(lx - 24, 158, 48, 40, "#33506b"));
+  // beach
+  s.push(rect(0, 480, 800, 120, "#f6dd9a"));
+  s.push(ell(400, 486, 460, 26, "#fbeec0"));
+  // umbrella + towel + ball
+  const ux = rr(rng, 470, 600);
+  s.push(line(ux, 596, ux + 16, 492, "#8a5a33", 6));
+  for (let i = 0; i < 5; i++) {
+    const a1 = Math.PI + (Math.PI / 5) * i, a2 = Math.PI + (Math.PI / 5) * (i + 1);
+    s.push(poly([[ux + 16, 492], [ux + 16 + Math.cos(a1) * 104, 492 + Math.sin(a1) * 58], [ux + 16 + Math.cos(a2) * 104, 492 + Math.sin(a2) * 58]],
+      i % 2 ? "#ffffff" : "#ff7a59", { diff: true, kind: "umbrella" }));
+  }
+  s.push(rect(ux - 92, 552, 118, 34, "#2ec4b6", { diff: true, kind: "towel" }));
+  s.push(rect(ux - 92, 563, 118, 7, "#ffffff"));
+  s.push(rect(ux - 92, 575, 118, 7, "#ffffff"));
+  const ballX = ux + rr(rng, 90, 150);
+  s.push(circ(ballX, 562, 24, "#ff4d6d", { diff: true, kind: "ball" }));
+  s.push(poly([[ballX, 562], [ballX - 22, 548], [ballX - 8, 540]], "#ffd94d"));
+  s.push(poly([[ballX, 562], [ballX + 20, 576], [ballX + 6, 584]], "#37b6e0"));
+  // shells & starfish
+  for (let i = 0; i < 7; i++)
+    s.push(ell(rr(rng, 30, 770), rr(rng, 512, 584), rr(rng, 8, 14), rr(rng, 5, 8), pick(rng, ["#ffb3c1", "#ffffff", "#ffc98a"]), { diff: true, kind: "shell" }));
+  s.push(star4(rr(rng, 250, 380), rr(rng, 530, 570), 20, "#ff9f43", { diff: true, kind: "starfish" }));
+  s.push(...tree(rng, 724, 540, 0.95, "#8a5a33", "#2e9e5b", "#43b96f"));
+  return s;
+}
+function sceneForest(rng) {
+  const s = skyBands("#bfe8c9", "#dcf5df", "#f2fbe9", 300);
+  s.push(circ(110, 86, 40, "#ffdf6b", { diff: true, kind: "sun" }));
+  for (let i = 0; i < 3; i++) s.push(...cloud(rng, rr(rng, 200, 600), rr(rng, 40, 120), rr(rng, 0.6, 1), "#ffffff"));
+  s.push(poly([[0, 320], [180, 196], [360, 320]], "#7fb98a"));
+  s.push(poly([[280, 320], [500, 168], [720, 320]], "#679e74"));
+  s.push(poly([[560, 320], [700, 222], [800, 300], [800, 320]], "#7fb98a"));
+  s.push(poly([[452, 196], [500, 168], [548, 196], [522, 188], [500, 200], [476, 188]], "#ffffff", { diff: true, kind: "snowcap" }));
+  s.push(rect(0, 316, 800, 284, "#57a773"));
+  s.push(ell(400, 640, 520, 190, "#6cbf85"));
+  // path
+  s.push(poly([[356, 600], [430, 600], [408, 420], [386, 420]], "#e3c98f"));
+  for (let i = 0; i < 6; i++)
+    s.push(ell(rr(rng, 378, 418), 440 + i * 27, rr(rng, 9, 15), 5, "#cdb27a", { diff: true, kind: "stone" }));
+  // pines back row
+  for (let i = 0; i < 7; i++)
+    s.push(...pine(rng, 40 + i * 118 + rr(rng, -18, 18), rr(rng, 356, 392), rr(rng, 0.75, 1.05), "#2f7d4f", "#3c995f"));
+  // cabin
+  const cx = rr(rng, 520, 600), cy = 470;
+  s.push(rect(cx, cy, 150, 104, "#a9744f"));
+  for (let i = 0; i < 4; i++) s.push(line(cx, cy + 22 + i * 22, cx + 150, cy + 22 + i * 22, "#8a5a33", 4));
+  s.push(poly([[cx - 18, cy + 4], [cx + 75, cy - 62], [cx + 168, cy + 4]], "#7a3b2e", { diff: true, kind: "roof" }));
+  s.push(rect(cx + 108, cy - 52, 22, 40, "#8d99ae"));
+  s.push(circ(cx + 122, cy - 66, 11, "#e8eef2", { a: 0.85, diff: true, kind: "smoke" }));
+  s.push(circ(cx + 136, cy - 86, 15, "#e8eef2", { a: 0.65 }));
+  s.push(rect(cx + 58, cy + 42, 38, 62, "#5b3a24", { diff: true, kind: "door" }));
+  s.push(circ(cx + 88, cy + 74, 4, "#ffd94d"));
+  s.push(rect(cx + 14, cy + 30, 34, 34, "#ffe98a", { diff: true, kind: "window" }));
+  s.push(line(cx + 31, cy + 30, cx + 31, cy + 64, "#8a5a33", 4));
+  s.push(line(cx + 14, cy + 47, cx + 48, cy + 47, "#8a5a33", 4));
+  s.push(rect(cx + 104, cy + 30, 34, 34, "#ffe98a", { diff: true, kind: "window" }));
+  s.push(line(cx + 121, cy + 30, cx + 121, cy + 64, "#8a5a33", 4));
+  // big trees front
+  s.push(...tree(rng, 108, 540, 1.25, "#6b4426", "#2e9e5b", "#43b96f"));
+  s.push(...tree(rng, 268, 566, 1.0, "#6b4426", "#37a862", "#57c47e"));
+  s.push(...pine(rng, 742, 576, 1.3, "#2f7d4f", "#3c995f"));
+  // mushrooms, flowers, bushes
+  for (let i = 0; i < 4; i++) {
+    const mx = rr(rng, 60, 740), my = rr(rng, 540, 588);
+    if (Math.abs(mx - 395) < 60) continue;
+    s.push(rect(mx - 5, my - 16, 10, 16, "#fff3e0"));
+    s.push(ell(mx, my - 16, 20, 13, "#e8452c", { diff: true, kind: "mushroom" }));
+    s.push(circ(mx - 7, my - 20, 3.4, "#ffffff"));
+    s.push(circ(mx + 6, my - 15, 2.8, "#ffffff"));
+  }
+  const petal = ["#ff6b9d", "#ffd94d", "#c77dff", "#ff9f43", "#ffffff"];
+  for (let i = 0; i < 16; i++) {
+    const fx = rr(rng, 24, 776), fy = rr(rng, 470, 592);
+    if (Math.abs(fx - 395) < 44) continue;
+    s.push(line(fx, fy, fx, fy - 14, "#2f7d4f", 3));
+    for (let p = 0; p < 5; p++) {
+      const a = (Math.PI * 2 * p) / 5;
+      s.push(circ(fx + Math.cos(a) * 6, fy - 18 + Math.sin(a) * 6, 5, pick(rng, petal), { diff: true, kind: "flower" }));
+    }
+    s.push(circ(fx, fy - 18, 3.6, "#ffdf6b"));
+  }
+  for (let i = 0; i < 5; i++)
+    s.push(ell(rr(rng, 60, 740), rr(rng, 452, 520), rr(rng, 30, 52), rr(rng, 16, 24), "#3c995f"));
+  // deer silhouette-ish friend
+  const dx = rr(rng, 150, 230), dy = 512;
+  s.push(ell(dx, dy, 40, 24, "#b07d4f", { diff: true, kind: "deer" }));
+  s.push(line(dx + 32, dy - 14, dx + 48, dy - 44, "#b07d4f", 13));
+  s.push(ell(dx + 56, dy - 50, 15, 11, "#c08d5a"));
+  s.push(line(dx + 50, dy - 58, dx + 42, dy - 80, "#8a5a33", 4, { diff: true, kind: "antler" }));
+  s.push(line(dx + 58, dy - 60, dx + 62, dy - 84, "#8a5a33", 4));
+  s.push(circ(dx + 62, dy - 52, 3, "#2b2b2b"));
+  for (const lx of [-26, -12, 18, 30]) s.push(line(dx + lx, dy + 18, dx + lx, dy + 52, "#9a6a3e", 7));
+  s.push(circ(dx - 8, dy - 6, 5, "#e8c39a"));
+  s.push(circ(dx + 12, dy + 4, 4, "#e8c39a"));
+  return s;
+}
+function sceneCity(rng) {
+  const s = skyBands("#141b3d", "#232c5c", "#3a3f78", 430);
+  for (let i = 0; i < 70; i++)
+    s.push(circ(rr(rng, 6, 794), rr(rng, 8, 330), rr(rng, 1.2, 2.8), "#ffffff", { a: rr(rng, 0.4, 1), diff: i % 9 === 0, kind: "star" }));
+  s.push(circ(672, 96, 42, "#f6ead2", { diff: true, kind: "moon" }));
+  s.push(circ(652, 84, 38, "#1a2150"));
+  s.push(circ(690, 112, 7, "#e3d3ae"));
+  s.push(circ(678, 78, 5, "#e3d3ae"));
+  for (let i = 0; i < 3; i++) s.push(...cloud(rng, rr(rng, 40, 480), rr(rng, 50, 150), rr(rng, 0.7, 1.05), "#2c3568"));
+  // back buildings
+  let x = -10;
+  while (x < 800) {
+    const w = rr(rng, 62, 104), h = rr(rng, 170, 300);
+    s.push(rect(x, 452 - h, w, h, "#1e2650"));
+    x += w + rr(rng, 4, 14);
+  }
+  // front buildings with windows
+  const cols = ["#2b3468", "#333d75", "#262f61", "#3a437f"];
+  x = 6;
+  let bi = 0;
+  while (x < 780) {
+    const w = rr(rng, 86, 128), h = rr(rng, 210, 340), top = 500 - h;
+    s.push(rect(x, top, w, h, cols[bi % cols.length]));
+    s.push(rect(x, top, w, 10, "#454f96"));
+    if (rng() < 0.55) s.push(line(x + w / 2, top, x + w / 2, top - rr(rng, 22, 44), "#8d99ae", 4, { diff: true, kind: "antenna" }));
+    if (rng() < 0.4) s.push(circ(x + w / 2, top - 46, 5, "#ff4d6d", { diff: true, kind: "beacon" }));
+    const rows = Math.floor((h - 36) / 34), coln = Math.floor((w - 18) / 26);
+    for (let r2 = 0; r2 < rows; r2++)
+      for (let c2 = 0; c2 < coln; c2++) {
+        const lit = rng() < 0.52;
+        s.push(rect(x + 12 + c2 * 26, top + 22 + r2 * 34, 15, 20,
+          lit ? pick(rng, ["#ffd94d", "#ffe98a", "#ffb35c"]) : "#171e42",
+          { diff: true, kind: "window" }));
+      }
+    if (bi === 1) { // neon sign
+      s.push(rect(x + 10, top + 26, w - 20, 30, "#ff2e88", { diff: true, kind: "neon" }));
+      s.push(rect(x + 16, top + 38, w - 32, 6, "#ffd6ec"));
+    }
+    if (bi === 3) { // clock tower face
+      s.push(circ(x + w / 2, top + 52, 30, "#f6ead2", { diff: true, kind: "clock" }));
+      s.push(line(x + w / 2, top + 52, x + w / 2, top + 32, "#232c5c", 5));
+      s.push(line(x + w / 2, top + 52, x + w / 2 + 16, top + 60, "#232c5c", 5));
+    }
+    x += w + rr(rng, 8, 18); bi++;
+  }
+  // street
+  s.push(rect(0, 500, 800, 100, "#191d33"));
+  s.push(rect(0, 500, 800, 8, "#454f96"));
+  for (let i = 0; i < 9; i++) s.push(rect(24 + i * 92, 546, 48, 7, "#ffd94d", { a: 0.85 }));
+  // street lamps
+  for (const lx of [96, 396, 696]) {
+    s.push(line(lx, 540, lx, 448, "#0f1226", 7));
+    s.push(line(lx, 448, lx + 30, 448, "#0f1226", 6));
+    s.push(circ(lx + 34, 454, 11, "#ffe98a", { diff: true, kind: "lamp" }));
+    s.push(circ(lx + 34, 454, 26, "#ffe98a", { a: 0.18 }));
+  }
+  // cars
+  function car(cx, cy, body, flip) {
+    const d = flip ? -1 : 1;
+    const out = [
+      poly([[cx - 62, cy], [cx - 52, cy - 26], [cx - 18, cy - 30], [cx - 6, cy - 50], [cx + 34, cy - 50], [cx + 50, cy - 28], [cx + 64, cy - 20], [cx + 64, cy]], body, { diff: true, kind: "car" }),
+      poly([[cx - 2, cy - 46], [cx + 30, cy - 46], [cx + 42, cy - 30], [cx - 2, cy - 30]], "#bdeffb"),
+      poly([[cx - 14, cy - 46], [cx - 8, cy - 46], [cx - 8, cy - 30], [cx - 34, cy - 30]], "#bdeffb"),
+      circ(cx - 36, cy + 2, 14, "#10131f"), circ(cx + 38, cy + 2, 14, "#10131f"),
+      circ(cx - 36, cy + 2, 6, "#8d99ae"), circ(cx + 38, cy + 2, 6, "#8d99ae"),
+      circ(cx + 60 * d, cy - 14, 6, "#ffe98a", { diff: true, kind: "headlight" }),
+      circ(cx - 58 * d, cy - 14, 5, "#ff4d6d"),
+    ];
+    return out;
+  }
+  s.push(...car(rr(rng, 180, 260), 540, "#e8452c", false));
+  s.push(...car(rr(rng, 540, 640), 578, "#2ec4b6", true));
+  // cat on wall
+  const kx = rr(rng, 300, 360);
+  s.push(rect(kx - 44, 486, 96, 14, "#333d75"));
+  s.push(ell(kx, 468, 26, 17, "#10131f", { diff: true, kind: "cat" }));
+  s.push(circ(kx + 26, 452, 14, "#10131f"));
+  s.push(tri(kx + 14, 430, 11, 14, "#10131f"));
+  s.push(tri(kx + 30, 430, 11, 14, "#10131f"));
+  s.push(line(kx - 24, 470, kx - 44, 442, "#10131f", 7, { diff: true, kind: "tail" }));
+  s.push(circ(kx + 30, 450, 2.6, "#ffd94d"));
+  s.push(circ(kx + 38, 450, 2.6, "#ffd94d"));
+  return s;
+}
+function sceneSpace(rng) {
+  const s = [rect(0, 0, 800, 600, "#070b26"), rect(0, 0, 800, 300, "#0b1136"), rect(0, 420, 800, 180, "#05081c")];
+  // nebula blobs
+  for (let i = 0; i < 7; i++)
+    s.push(ell(rr(rng, 60, 740), rr(rng, 50, 520), rr(rng, 70, 150), rr(rng, 34, 70),
+      pick(rng, ["#3a2a72", "#173a6e", "#5c2456", "#123f5c"]), { a: 0.5 }));
+  for (let i = 0; i < 110; i++)
+    s.push(circ(rr(rng, 4, 796), rr(rng, 4, 596), rr(rng, 1, 2.6), "#ffffff", { a: rr(rng, 0.35, 1), diff: i % 11 === 0, kind: "star" }));
+  for (let i = 0; i < 7; i++)
+    s.push(star4(rr(rng, 40, 760), rr(rng, 40, 540), rr(rng, 9, 16), pick(rng, ["#ffe98a", "#bdeffb", "#ffc2dd"]), { diff: true, kind: "sparkle" }));
+  // big planet with ring
+  const px = 596, py = 168;
+  s.push(ell(px, py + 16, 168, 40, "#8a6fd6", { a: 0.85, diff: true, kind: "ring" }));
+  s.push(circ(px, py, 92, "#7a5fd0", { diff: true, kind: "planet" }));
+  s.push(ell(px - 26, py - 34, 58, 20, "#9378dd"));
+  s.push(ell(px + 18, py + 6, 70, 22, "#684cb8"));
+  s.push(ell(px - 10, py + 44, 52, 17, "#8468cc"));
+  s.push(circ(px + 34, py - 52, 13, "#a68fe0"));
+  s.push(ell(px, py + 22, 168, 38, "#b39ce8", { a: 0.0 })); // spacer (invisible)
+  s.push(poly([[px - 168, py + 16], [px + 168, py + 16], [px + 150, py + 44], [px - 150, py + 44]], "#c9b8f5", { a: 0.9, diff: true, kind: "ringfront" }));
+  // small planet + moon
+  s.push(circ(128, 442, 56, "#2ec4b6", { diff: true, kind: "planet2" }));
+  s.push(ell(108, 424, 34, 13, "#57d9c9"));
+  s.push(ell(150, 462, 30, 12, "#1fa393"));
+  s.push(circ(214, 392, 20, "#cfd8e3", { diff: true, kind: "moon" }));
+  s.push(circ(206, 386, 5, "#aeb9c6"));
+  s.push(circ(222, 400, 4, "#aeb9c6"));
+  s.push(circ(712, 452, 34, "#ff9f43", { diff: true, kind: "planet3" }));
+  s.push(ell(700, 440, 20, 8, "#ffb35c"));
+  s.push(circ(724, 466, 7, "#e07f2e"));
+  // rocket
+  const rx = rr(rng, 300, 380), ry = 330;
+  s.push(poly([[rx, ry - 108], [rx + 34, ry - 30], [rx + 34, ry + 62], [rx - 34, ry + 62], [rx - 34, ry - 30]], "#eef2f7", { diff: true, kind: "rocket" }));
+  s.push(poly([[rx, ry - 108], [rx + 34, ry - 30], [rx - 34, ry - 30]], "#e8452c", { diff: true, kind: "nose" }));
+  s.push(circ(rx, ry - 2, 17, "#37b6e0", { diff: true, kind: "porthole" }));
+  s.push(circ(rx, ry - 2, 17, "#ffffff", { a: 0 }));
+  s.push(circ(rx - 5, ry - 8, 5, "#d8f2fc"));
+  s.push(poly([[rx - 34, ry + 22], [rx - 66, ry + 78], [rx - 34, ry + 78]], "#e8452c", { diff: true, kind: "fin" }));
+  s.push(poly([[rx + 34, ry + 22], [rx + 66, ry + 78], [rx + 34, ry + 78]], "#e8452c", { diff: true, kind: "fin" }));
+  s.push(poly([[rx - 18, ry + 78], [rx + 18, ry + 78], [rx, ry + 138]], "#ffb35c", { diff: true, kind: "flame" }));
+  s.push(poly([[rx - 10, ry + 78], [rx + 10, ry + 78], [rx, ry + 116]], "#ffe98a"));
+  // astronaut
+  const ax = rr(rng, 470, 540), ay = 440;
+  s.push(circ(ax, ay - 52, 27, "#eef2f7", { diff: true, kind: "helmet" }));
+  s.push(ell(ax + 3, ay - 52, 18, 15, "#1d2b4d"));
+  s.push(ell(ax - 3, ay - 58, 7, 5, "#7ec8f2"));
+  s.push(rect(ax - 24, ay - 26, 48, 56, "#eef2f7", { diff: true, kind: "suit" }));
+  s.push(rect(ax - 14, ay - 14, 28, 22, "#c9d4e3"));
+  s.push(circ(ax - 6, ay - 6, 4, "#e8452c", { diff: true, kind: "button" }));
+  s.push(circ(ax + 6, ay - 6, 4, "#2ec4b6"));
+  s.push(line(ax - 24, ay - 16, ax - 52, ay + 16, "#eef2f7", 15));
+  s.push(line(ax + 24, ay - 16, ax + 54, ay - 40, "#eef2f7", 15, { diff: true, kind: "arm" }));
+  s.push(line(ax - 12, ay + 30, ax - 22, ay + 72, "#eef2f7", 16));
+  s.push(line(ax + 12, ay + 30, ax + 30, ay + 68, "#eef2f7", 16));
+  s.push(line(ax + 54, ay - 40, ax + 54, ay - 92, "#8d99ae", 5));
+  s.push(poly([[ax + 54, ay - 92], [ax + 96, ay - 82], [ax + 54, ay - 70]], "#ffd94d", { diff: true, kind: "flag" }));
+  // satellite + UFO + asteroids
+  const sx = 150, sy = 128;
+  s.push(rect(sx - 16, sy - 16, 32, 32, "#c9d4e3", { diff: true, kind: "satellite" }));
+  s.push(rect(sx - 78, sy - 12, 54, 24, "#2b4acb", { diff: true, kind: "panel" }));
+  s.push(rect(sx + 24, sy - 12, 54, 24, "#2b4acb", { diff: true, kind: "panel" }));
+  s.push(line(sx - 51, sy - 12, sx - 51, sy + 12, "#8fb0ff", 3));
+  s.push(line(sx + 51, sy - 12, sx + 51, sy + 12, "#8fb0ff", 3));
+  s.push(circ(sx, sy + 26, 6, "#ff4d6d", { diff: true, kind: "beacon" }));
+  const ux2 = rr(rng, 90, 170), uy2 = 268;
+  s.push(ell(ux2, uy2, 58, 20, "#9aa7bd", { diff: true, kind: "ufo" }));
+  s.push(ell(ux2, uy2 - 16, 30, 18, "#bdeffb"));
+  s.push(circ(ux2, uy2 - 20, 9, "#57d9c9", { diff: true, kind: "alien" }));
+  for (let i = 0; i < 5; i++)
+    s.push(circ(ux2 - 40 + i * 20, uy2 + 8, 5, pick(rng, ["#ffd94d", "#ff6b9d", "#2ec4b6"]), { diff: true, kind: "ufolight" }));
+  s.push(poly([[ux2 - 26, uy2 + 16], [ux2 + 26, uy2 + 16], [ux2 + 52, uy2 + 92], [ux2 - 52, uy2 + 92]], "#ffe98a", { a: 0.22 }));
+  for (let i = 0; i < 5; i++) {
+    const gx = rr(rng, 40, 760), gy = rr(rng, 60, 560), gr = rr(rng, 12, 26);
+    const pts = [];
+    for (let k = 0; k < 8; k++) {
+      const a = (Math.PI * 2 * k) / 8, rad = gr * rr(rng, 0.7, 1.1);
+      pts.push([gx + Math.cos(a) * rad, gy + Math.sin(a) * rad]);
+    }
+    s.push(poly(pts, "#6e6259", { diff: true, kind: "asteroid" }));
+    s.push(circ(gx - gr * 0.3, gy - gr * 0.2, gr * 0.22, "#574c44"));
+  }
+  // comet
+  const cmx = rr(rng, 380, 470), cmy = rr(rng, 70, 120);
+  s.push(poly([[cmx, cmy], [cmx - 130, cmy - 44], [cmx - 96, cmy + 6]], "#7ec8f2", { a: 0.55, diff: true, kind: "comet" }));
+  s.push(circ(cmx, cmy, 13, "#e8f7ff", { diff: true, kind: "comethead" }));
+  return s;
+}
+function shapeCenter(sh) {
+  if (sh.t === "rect") return [sh.x + sh.w / 2, sh.y + sh.h / 2, Math.max(sh.w, sh.h) / 2];
+  if (sh.t === "circ") return [sh.x, sh.y, sh.r];
+  if (sh.t === "ell") return [sh.x, sh.y, Math.max(sh.rx, sh.ry)];
+  if (sh.t === "line") return [(sh.x1 + sh.x2) / 2, (sh.y1 + sh.y2) / 2, Math.hypot(sh.x2 - sh.x1, sh.y2 - sh.y1) / 2];
+  let cx = 0, cy = 0, r = 0;
+  for (const p of sh.pts) { cx += p[0]; cy += p[1]; }
+  cx /= sh.pts.length; cy /= sh.pts.length;
+  for (const p of sh.pts) r = Math.max(r, Math.hypot(p[0] - cx, p[1] - cy));
+  return [cx, cy, r];
+}
+function cloneShapes(shapes) { return JSON.parse(JSON.stringify(shapes)); }
+function buildLevel(levelIndex, diffCount) {
+  const theme = THEMES[levelIndex % THEMES.length];
+  const rng = mulberry32(1000 + levelIndex * 7919);
+  const left = theme.gen(rng);
+  const right = cloneShapes(left);
+  const candidates = [];
+  left.forEach((sh, i) => { if (sh.diff) candidates.push(i); });
+  // shuffle candidates deterministically
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  const diffs = [];
+  const usedCenters = [];
+  for (const idx of candidates) {
+    if (diffs.length >= diffCount) break;
+    const orig = left[idx];
+    const [cx, cy, cr] = shapeCenter(orig);
+    if (cx < 24 || cx > 776 || cy < 24 || cy > 576) continue;
+    if (usedCenters.some(([ux, uy]) => Math.hypot(ux - cx, uy - cy) < 92)) continue;
+    const target = right[idx];
+    const mode = Math.floor(rng() * 4); // 0 color, 1 remove, 2 move, 3 resize/fade
+    if (mode === 0) {
+      let c = pick(rng, SWAP_COLORS);
+      if (c === target.c) c = "#e8452c";
+      target.c = c;
+    } else if (mode === 1) {
+      target.a = 0; target.gone = true;
+    } else if (mode === 2) {
+      const dx = (rng() < 0.5 ? -1 : 1) * rr(rng, 26, 44);
+      const dy = rr(rng, -16, 16);
+      if (target.t === "rect" || target.t === "circ" || target.t === "ell") { target.x += dx; target.y += dy; }
+      else if (target.t === "line") { target.x1 += dx; target.x2 += dx; target.y1 += dy; target.y2 += dy; }
+      else if (target.t === "poly") target.pts = target.pts.map(([px, py]) => [px + dx, py + dy]);
+    } else {
+      if (target.t === "circ") target.r = Math.max(4, target.r * (rng() < 0.5 ? 0.45 : 1.7));
+      else if (target.t === "ell") { target.rx *= 0.5; target.ry *= 0.5; }
+      else if (target.t === "rect") { target.w *= 0.45; target.h *= 0.45; }
+      else target.c = pick(rng, SWAP_COLORS);
+    }
+    usedCenters.push([cx, cy]);
+    diffs.push({ x: Math.round(cx), y: Math.round(cy), r: Math.max(30, Math.min(64, Math.round(cr) + 16)), kind: orig.kind || "detail" });
+  }
+  return { left, right, diffs, themeId: theme.id, themeName: theme.name };
+}
+const THEMES = [
+  { id: "seaside", name: "Seaside Morning", gen: sceneSeaside },
+  { id: "forest", name: "Forest Cabin", gen: sceneForest },
+  { id: "city", name: "City Night", gen: sceneCity },
+  { id: "space", name: "Deep Space", gen: sceneSpace },
+];
+const SWAP_COLORS = ["#e8452c","#ffd94d","#2ec4b6","#ff6b9d","#7a5fd0","#ff9f43","#37b6e0","#ffffff","#57c47e"];
+
+(function gameMain() {
+  const LEVELS = 12;
+  const DIFFS = {
+    easy:   { label: "Easy",   time: 150, lives: 7, hints: 5, diffs: (l) => 3 + Math.floor(l / 3) },
+    normal: { label: "Normal", time: 120, lives: 5, hints: 3, diffs: (l) => 4 + Math.floor(l / 2) },
+    hard:   { label: "Hard",   time: 90,  lives: 3, hints: 2, diffs: (l) => 5 + Math.floor(l / 2) },
+  };
+  const $ = (id) => document.getElementById(id);
+  const cvL = $("cvL"), cvR = $("cvR"), fx = $("fx");
+  const ctxL = cvL.getContext("2d"), ctxR = cvR.getContext("2d"), ctxF = fx.getContext("2d");
+  let state = null;
+  let audio = null;
+
+  function beep(freq, dur, type, vol, when) {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const t = audio.currentTime + (when || 0);
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = type || "sine"; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol || 0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g).connect(audio.destination);
+      o.start(t); o.stop(t + dur);
+    } catch (e) { /* audio optional */ }
+  }
+  const sfx = {
+    good: (combo) => { beep(660 + combo * 60, 0.14, "sine", 0.14); beep(990 + combo * 60, 0.2, "sine", 0.1, 0.07); },
+    bad: () => beep(160, 0.25, "sawtooth", 0.07),
+    hint: () => { beep(1180, 0.12, "triangle", 0.1); beep(1560, 0.16, "triangle", 0.08, 0.09); },
+    win: () => [523, 659, 784, 1046].forEach((f, i) => beep(f, 0.32, "triangle", 0.13, i * 0.11)),
+    lose: () => [392, 330, 262].forEach((f, i) => beep(f, 0.34, "triangle", 0.11, i * 0.16)),
+    tick: () => beep(1050, 0.05, "square", 0.035),
+    click: () => beep(520, 0.06, "triangle", 0.06),
+  };
+
+  function drawShape(ctx, sh) {
+    if (sh.a === 0) return;
+    ctx.save();
+    ctx.globalAlpha = sh.a === undefined ? 1 : sh.a;
+    ctx.fillStyle = sh.c; ctx.strokeStyle = sh.c;
+    if (sh.t === "rect") ctx.fillRect(sh.x, sh.y, sh.w, sh.h);
+    else if (sh.t === "circ") { ctx.beginPath(); ctx.arc(sh.x, sh.y, sh.r, 0, 7); ctx.fill(); }
+    else if (sh.t === "ell") { ctx.beginPath(); ctx.ellipse(sh.x, sh.y, sh.rx, sh.ry, 0, 0, 7); ctx.fill(); }
+    else if (sh.t === "poly") {
+      ctx.beginPath();
+      sh.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath(); ctx.fill();
+    } else if (sh.t === "line") {
+      ctx.lineWidth = sh.lw; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(sh.x1, sh.y1); ctx.lineTo(sh.x2, sh.y2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function render(now) {
+    if (!state) return;
+    const shake = state.shakeUntil > now ? Math.sin(now / 18) * 7 : 0;
+    for (const [ctx, shapes] of [[ctxL, state.lvl.left], [ctxR, state.lvl.right]]) {
+      ctx.clearRect(0, 0, 800, 600);
+      ctx.save(); ctx.translate(shake, 0);
+      for (const sh of shapes) drawShape(ctx, sh);
+      state.found.forEach((fi) => {
+        const d = state.lvl.diffs[fi];
+        const born = state.foundAt[fi] || 0;
+        const pop = Math.min(1, (now - born) / 260);
+        const r = d.r * (0.5 + 0.5 * pop) + Math.sin(now / 420 + fi) * 1.6;
+        ctx.lineWidth = 6; ctx.strokeStyle = "#2ee66b";
+        ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7); ctx.stroke();
+        ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255,255,255,.85)";
+        ctx.beginPath(); ctx.arc(d.x, d.y, r + 6, 0, 7); ctx.stroke();
+      });
+      if (state.hintIdx >= 0 && state.hintUntil > now) {
+        const d = state.lvl.diffs[state.hintIdx];
+        const pulse = 30 + Math.sin(now / 130) * 12;
+        ctx.lineWidth = 5; ctx.strokeStyle = "#ffd94d";
+        ctx.beginPath(); ctx.arc(d.x, d.y, pulse, 0, 7); ctx.stroke();
+        ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,217,77,.45)";
+        ctx.beginPath(); ctx.arc(d.x, d.y, pulse + 16, 0, 7); ctx.stroke();
+      }
+      if (state.missMark && state.missMark.until > now) {
+        const m = state.missMark;
+        ctx.lineWidth = 6; ctx.strokeStyle = "#ff4d6d"; ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(m.x - 15, m.y - 15); ctx.lineTo(m.x + 15, m.y + 15);
+        ctx.moveTo(m.x + 15, m.y - 15); ctx.lineTo(m.x - 15, m.y + 15);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // confetti overlay
+    ctxF.clearRect(0, 0, fx.width, fx.height);
+    state.confetti = state.confetti.filter((p) => p.y < fx.height + 30);
+    for (const p of state.confetti) {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.16; p.rot += p.vr;
+      ctxF.save(); ctxF.translate(p.x, p.y); ctxF.rotate(p.rot);
+      ctxF.fillStyle = p.c; ctxF.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
+      ctxF.restore();
+    }
+  }
+
+  function burst(n) {
+    const colors = ["#2ec4b6", "#ffd94d", "#ff6b9d", "#7a5fd0", "#57c47e", "#ff9f43"];
+    for (let i = 0; i < n; i++)
+      state.confetti.push({
+        x: Math.random() * fx.width, y: -20 - Math.random() * 160,
+        vx: (Math.random() - 0.5) * 2.4, vy: 1 + Math.random() * 2.6,
+        s: 7 + Math.random() * 9, rot: Math.random() * 6.3, vr: (Math.random() - 0.5) * 0.24,
+        c: colors[i % colors.length],
+      });
+  }
+
+  function hud() {
+    const d = DIFFS[state.diff];
+    $("levelLabel").textContent = "Level " + (state.level + 1) + "/" + LEVELS + " · " + state.lvl.themeName;
+    $("score").textContent = state.score;
+    const t = Math.max(0, Math.ceil(state.timeLeft));
+    $("time").textContent = Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+    $("time").className = t <= 15 ? "danger" : "";
+    $("timeBar").style.width = Math.max(0, (state.timeLeft / d.time) * 100) + "%";
+    $("timeBar").className = t <= 15 ? "danger" : "";
+    $("combo").textContent = state.combo > 1 ? "Combo x" + state.combo : "";
+    $("lives").innerHTML = "♥".repeat(state.lives) + '<span class="lost">' + "♥".repeat(Math.max(0, d.lives - state.lives)) + "</span>";
+    $("dots").innerHTML = state.lvl.diffs.map((_, i) =>
+      '<span class="dot' + (state.found.includes(i) ? " on" : "") + '"></span>').join("");
+    $("foundLabel").textContent = "Found " + state.found.length + "/" + state.lvl.diffs.length;
+    $("hintBtn").textContent = "💡 Hint (" + state.hints + ")";
+    $("hintBtn").disabled = state.hints <= 0 || state.over;
+  }
+
+  function startLevel(level, keepScore) {
+    const d = DIFFS[state.diff];
+    const diffCount = Math.min(9, d.diffs(level));
+    state.level = level;
+    state.lvl = buildLevel(level, diffCount);
+    state.found = []; state.foundAt = {};
+    state.combo = 0; state.lives = d.lives; state.hints = d.hints;
+    state.timeLeft = d.time; state.over = false;
+    state.hintIdx = -1; state.hintUntil = 0; state.missMark = null; state.shakeUntil = 0;
+    if (!keepScore) state.score = 0;
+    $("overlay").classList.add("hidden");
+    hud();
+  }
+
+  function newGame(diff) {
+    state = { diff, score: 0, level: 0, confetti: [], lastTickSec: -1 };
+    startLevel(0, false);
+    sfx.click();
+  }
+
+  function endLevel(won, reason) {
+    state.over = true;
+    const last = state.level >= LEVELS - 1;
+    let bonus = 0;
+    if (won) {
+      bonus = Math.ceil(state.timeLeft) * 5 + state.lives * 40;
+      state.score += bonus;
+      sfx.win(); burst(last ? 220 : 110);
+    } else sfx.lose();
+    hud();
+    $("ovTitle").textContent = won ? (last ? "🏆 You beat the game!" : "🎉 Level complete!") : "💔 " + reason;
+    $("ovText").innerHTML =
+      (won ? "Time bonus +" + Math.ceil(state.timeLeft) * 5 + " · Lives bonus +" + state.lives * 40 + "<br>" : "") +
+      "Score: <b>" + state.score + "</b>" +
+      (won && !last ? "<br>Next: " + THEMES[(state.level + 1) % THEMES.length].name : "");
+    $("ovBtn").textContent = won && !last ? "Next level ▶" : "Play again";
+    $("ovBtn").onclick = () => { sfx.click(); won && !last ? startLevel(state.level + 1, true) : newGame(state.diff); };
+    setTimeout(() => $("overlay").classList.remove("hidden"), won ? 650 : 350);
+  }
+
+  function onTap(cv, ev) {
+    if (!state || state.over) return;
+    const rect = cv.getBoundingClientRect();
+    const x = ((ev.clientX - rect.left) / rect.width) * 800;
+    const y = ((ev.clientY - rect.top) / rect.height) * 600;
+    const now = performance.now();
+    let best = -1, bestDist = 1e9;
+    state.lvl.diffs.forEach((d, i) => {
+      if (state.found.includes(i)) return;
+      const dist = Math.hypot(x - d.x, y - d.y);
+      if (dist < Math.max(d.r, 40) && dist < bestDist) { best = i; bestDist = dist; }
+    });
+    if (best >= 0) {
+      state.found.push(best); state.foundAt[best] = now;
+      state.combo += 1;
+      const gained = 100 + (state.combo - 1) * 25;
+      state.score += gained;
+      state.hintIdx = -1;
+      sfx.good(state.combo);
+      floatText(cv, x, y, "+" + gained);
+      if (state.found.length === state.lvl.diffs.length) { hud(); endLevel(true); return; }
+    } else {
+      state.combo = 0; state.lives -= 1;
+      state.shakeUntil = now + 320;
+      state.missMark = { x, y, until: now + 650 };
+      state.score = Math.max(0, state.score - 30);
+      sfx.bad();
+      floatText(cv, x, y, "-30", "#ff6b6b");
+      if (state.lives <= 0) { hud(); endLevel(false, "Out of lives!"); return; }
+    }
+    hud();
+  }
+
+  function floatText(cv, x, y, text, color) {
+    const wrap = $("stage");
+    const el = document.createElement("div");
+    el.className = "float"; el.textContent = text;
+    if (color) el.style.color = color;
+    const wr = wrap.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+    el.style.left = cr.left - wr.left + (x / 800) * cr.width + "px";
+    el.style.top = cr.top - wr.top + (y / 600) * cr.height + "px";
+    wrap.appendChild(el);
+    setTimeout(() => el.remove(), 950);
+  }
+
+  cvL.addEventListener("pointerdown", (e) => onTap(cvL, e));
+  cvR.addEventListener("pointerdown", (e) => onTap(cvR, e));
+  $("hintBtn").addEventListener("click", () => {
+    if (!state || state.over || state.hints <= 0) return;
+    const remaining = state.lvl.diffs.map((_, i) => i).filter((i) => !state.found.includes(i));
+    if (!remaining.length) return;
+    state.hintIdx = remaining[Math.floor(Math.random() * remaining.length)];
+    state.hintUntil = performance.now() + 2400;
+    state.hints -= 1; state.combo = 0;
+    state.score = Math.max(0, state.score - 150);
+    sfx.hint(); hud();
+  });
+  document.querySelectorAll("[data-diff]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-diff]").forEach((b) => b.classList.toggle("sel", b === btn));
+      newGame(btn.dataset.diff);
+    }));
+
+  function fitFx() {
+    const stage = $("stage");
+    fx.width = stage.clientWidth; fx.height = stage.clientHeight;
+  }
+  window.addEventListener("resize", fitFx);
+
+  let lastTs = performance.now();
+  function loop(ts) {
+    const dt = Math.min(0.1, (ts - lastTs) / 1000);
+    lastTs = ts;
+    if (state && !state.over) {
+      state.timeLeft -= dt;
+      const sec = Math.ceil(state.timeLeft);
+      if (sec <= 10 && sec >= 1 && sec !== state.lastTickSec) { state.lastTickSec = sec; sfx.tick(); }
+      if (state.timeLeft <= 0) { state.timeLeft = 0; hud(); endLevel(false, "Time's up!"); }
+      else if (Math.floor(ts / 200) !== Math.floor((ts - dt * 1000) / 200)) hud();
+    }
+    render(ts);
+    requestAnimationFrame(loop);
+  }
+
+  fitFx();
+  newGame("normal");
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
