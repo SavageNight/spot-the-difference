@@ -4,6 +4,8 @@
 ![make.fun rank](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/SavageNight/spot-the-difference/rank.svg)
 ![make.fun reward](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/SavageNight/spot-the-difference/reward.svg)
 
+[Bounty page](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400)
+
 A dual-panel spot-the-difference game built for the make.fun
 "Make the best spot the difference game" bounty.
 
